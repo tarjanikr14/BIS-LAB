@@ -1,46 +1,72 @@
-import numpy as np
-
-# Objective function
-def fitness(x):
-    return np.sum(x**2)
-
-# Parallel Cellular Algorithm
-def PCA(pop_size=20, generations=100, dim=2):
-    population = np.random.uniform(-10, 10, (pop_size, dim))
-
-    for gen in range(generations):
-        new_population = population.copy()
-
-        for i in range(pop_size):
-            # Select neighboring cells
-            neighbors = [
-                (i - 1) % pop_size,
-                (i + 1) % pop_size
-            ]
-
-            best_neighbor = min(
-                neighbors,
-                key=lambda j: fitness(population[j])
-            )
-
-            # Generate new solution
-            new_solution = (
-                population[i] +
-                np.random.rand() *
-                (population[best_neighbor] - population[i])
-            )
-
-            # Selection
-            if fitness(new_solution) < fitness(population[i]):
-                new_population[i] = new_solution
-
-        population = new_population
-
-    best = min(population, key=fitness)
-    return best, fitness(best)
-
-
-best, score = PCA()
-
-print("Best Solution:", best)
-print("Best Fitness:", score)
+def ca():
+    '''Cellular automata with Python - K. Hong'''
+ 
+    # 64 Boolean - True(1): '*'
+    # False(0): '-'
+ 
+    # Rule:
+    # Current cell is True if only one of its two neighbors
+    # at the previous step is True.
+ 
+    # List representing the current status of 64 cells
+    ca = [
+        0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,
+        0,1,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0
+    ]
+ 
+    # New Cellular values
+    ca_new = ca[:]
+ 
+    # Dictionary maps cell value to a symbol
+    dic = {0: '-', 1: '*'}
+ 
+    # Initial draw - step 0
+    print(''.join([dic[e] for e in ca_new]))
+ 
+    # Additional 31 steps
+    step = 1
+ 
+    while step < 32:
+        ca_new = []
+ 
+        # Loop through 0 to 63
+        for i in range(0, 64):
+ 
+            # Inside cells - check neighbor cell state
+            if i > 0 and i < 63:
+                if ca[i - 1] == ca[i + 1]:
+                    ca_new.append(0)
+                else:
+                    ca_new.append(1)
+ 
+            # Left-most cell - check second cell
+            elif i == 0:
+                if ca[1] == 1:
+                    ca_new.append(1)
+                else:
+                    ca_new.append(0)
+ 
+            # Right-most cell - check second-to-last cell
+            elif i == 63:
+                if ca[62] == 1:
+                    ca_new.append(1)
+                else:
+                    ca_new.append(0)
+ 
+        # Draw current cell state
+        print(''.join([dic[e] for e in ca_new]))
+ 
+        # Update cell list
+        ca = ca_new[:]
+ 
+        # Step count
+        step += 1
+ 
+ 
+if __name__ == '__main__':
+    ca()
