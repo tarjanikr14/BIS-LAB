@@ -1,46 +1,142 @@
+
 import numpy as np
 
-def fitness(x):
-    return np.sum(x**2)
+POPULATION_SIZE = 6
+BITS = 5
+ITERATIONS = 5
 
-def GA(pop_size=30, generations=100, dim=2):
-
-    population = np.random.uniform(-10, 10, (pop_size, dim))
-
-    for gen in range(generations):
-
-        # Sort population according to fitness
-        population = sorted(population, key=fitness)
-
-        # Elitism
-        new_population = [population[0].copy()]
-
-        while len(new_population) < pop_size:
-
-            # Parent selection
-            p1 = population[np.random.randint(0, pop_size // 2)]
-            p2 = population[np.random.randint(0, pop_size // 2)]
-
-            # Crossover
-            alpha = np.random.rand()
-            child = alpha * p1 + (1 - alpha) * p2
-
-            # Mutation
-            if np.random.rand() < 0.1:
-                child += np.random.normal(0, 0.5, dim)
-
-            child = np.clip(child, -10, 10)
-
-            new_population.append(child)
-
-        population = np.array(new_population)
-
-    best = min(population, key=fitness)
-
-    return best, fitness(best)
+CROSSOVER_RATE = 0.8
+MUTATION_RATE = 0.1
 
 
-best, score = GA()
+def binary_to_decimal(ch):
+    weights = 2 ** np.arange(BITS - 1, -1, -1)
+    return int(np.sum(ch * weights))
 
-print("Best Solution:", best)
-print("Best Fitness:", score)
+
+def calculate_fitness(ch):
+    value = binary_to_decimal(ch)
+    return value * value
+
+
+def initialize_population():
+    individuals = np.random.randint(
+        0, 2, (POPULATION_SIZE, BITS)
+    )
+    individuals[:, 0] = 0
+    return individuals
+
+
+def select_parents(pop, scores):
+    fitness_sum = np.sum(scores)
+
+    if fitness_sum == 0:
+        probabilities = np.full(
+            POPULATION_SIZE, 1 / POPULATION_SIZE
+        )
+    else:
+        probabilities = scores / fitness_sum
+
+    chosen = np.random.choice(
+        POPULATION_SIZE,
+        POPULATION_SIZE,
+        p=probabilities
+    )
+
+    return pop[chosen].copy()
+
+
+def perform_crossover(a, b):
+    if np.random.rand() < CROSSOVER_RATE:
+        split = np.random.randint(1, BITS)
+
+        offspring1 = np.r_[a[:split], b[split:]]
+        offspring2 = np.r_[b[:split], a[split:]]
+
+        return offspring1, offspring2
+
+    return a.copy(), b.copy()
+
+
+def apply_mutation(ch):
+    changes = np.random.rand(BITS) < MUTATION_RATE
+    ch[changes] = 1 - ch[changes]
+    return ch
+
+
+def run_ga():
+
+    np.random.seed(5)
+
+    population = initialize_population()
+
+    best_chromosome = None
+    best_fitness = -1
+
+    print("Initial Population (Strictly Low Start, x <= 15):")
+
+    for individual in population:
+        print(
+            f"Chr: {individual} | "
+            f"x: {binary_to_decimal(individual):2d} | "
+            f"Fitness: {calculate_fitness(individual):4d}"
+        )
+
+    print("=" * 70)
+
+    for generation in range(1, ITERATIONS + 1):
+
+        scores = np.array([
+            calculate_fitness(ind) for ind in population
+        ])
+
+        index = np.argmax(scores)
+        generation_best = population[index].copy()
+        generation_max = scores[index]
+
+        if generation_max > best_fitness:
+            best_fitness = generation_max
+            best_chromosome = generation_best.copy()
+
+        parents = select_parents(population, scores)
+
+        offspring = []
+
+        for j in range(0, POPULATION_SIZE, 2):
+            first, second = perform_crossover(
+                parents[j], parents[j + 1]
+            )
+
+            offspring.append(first)
+            offspring.append(second)
+
+        population = np.array(offspring)
+
+        for j in range(POPULATION_SIZE):
+            population[j] = apply_mutation(population[j])
+
+        population[0] = best_chromosome.copy()
+
+        average_fitness = np.mean([
+            calculate_fitness(ind) for ind in population
+        ])
+
+        print(
+            f"Gen {generation:02d} | "
+            f"Avg: {average_fitness:6.1f} | "
+            f"Gen Max x: {binary_to_decimal(generation_best):2d} "
+            f"(Fit: {generation_max:3d}) | "
+            f"All-Time Max Fit: {best_fitness:3d}"
+        )
+
+    print("=" * 70)
+
+    print(
+        f"MAXIMUM FOUND: x = "
+        f"{binary_to_decimal(best_chromosome)} "
+        f"with Maximum Fitness = {best_fitness}"
+    )
+
+
+if __name__ == "__main__":
+    run_ga()
