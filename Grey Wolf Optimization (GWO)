@@ -1,51 +1,89 @@
+
 import numpy as np
 
-def fitness(x):
-    return np.sum(x**2)
-
-def GWO(n_wolves=30, iterations=100, dim=2):
-
-    wolves = np.random.uniform(-10, 10, (n_wolves, dim))
-
-    for t in range(iterations):
-
-        sorted_wolves = sorted(wolves, key=fitness)
-
-        alpha = sorted_wolves[0]
-        beta = sorted_wolves[1]
-        delta = sorted_wolves[2]
-
-        a = 2 - 2 * t / iterations
-
-        new_wolves = []
-
-        for wolf in wolves:
-
-            positions = []
-
-            for leader in [alpha, beta, delta]:
-
-                A = 2 * a * np.random.rand(dim) - a
-                C = 2 * np.random.rand(dim)
-
-                D = np.abs(C * leader - wolf)
-                X = leader - A * D
-
-                positions.append(X)
-
-            new_position = np.mean(positions, axis=0)
-            new_position = np.clip(new_position, -10, 10)
-
-            new_wolves.append(new_position)
-
-        wolves = np.array(new_wolves)
-
-    best = min(wolves, key=fitness)
-
-    return best, fitness(best)
+def initialize_wolves(search_space, num_wolves):
+    dimensions = len(search_space)
+    wolves = np.zeros((num_wolves, dimensions))
+    for i in range(num_wolves):
+        wolves[i] = np.random.uniform(search_space[:, 0], search_space[:, 1])
+    return wolves
 
 
-best, score = GWO()
+def fitness_function(x):
+    return np.sum(x ** 2)
 
-print("Best Solution:", best)
-print("Best Fitness:", score)
+
+def gwo_algorithm(search_space, num_wolves, max_iterations):
+    dimensions = len(search_space)
+    wolves = initialize_wolves(search_space, num_wolves)
+
+    for iteration in range(max_iterations):
+        fitness = np.array([fitness_function(w) for w in wolves])
+        indices = np.argsort(fitness)
+
+        alpha = wolves[indices[0]].copy()
+        beta = wolves[indices[1]].copy()
+        gamma = wolves[indices[2]].copy()
+
+        a = 2 - 2 * iteration / max_iterations
+
+        for i in range(num_wolves):
+            for j in range(dimensions):
+                r1, r2 = np.random.random(2)
+                A1, C1 = 2 * a * r1 - a, 2 * r2
+                D1 = abs(C1 * alpha[j] - wolves[i, j])
+                X1 = alpha[j] - A1 * D1
+
+                r1, r2 = np.random.random(2)
+                A2, C2 = 2 * a * r1 - a, 2 * r2
+                D2 = abs(C2 * beta[j] - wolves[i, j])
+                X2 = beta[j] - A2 * D2
+
+                r1, r2 = np.random.random(2)
+                A3, C3 = 2 * a * r1 - a, 2 * r2
+                D3 = abs(C3 * gamma[j] - wolves[i, j])
+                X3 = gamma[j] - A3 * D3
+
+                wolves[i, j] = (X1 + X2 + X3) / 3
+
+        wolves = np.clip(wolves, search_space[:, 0], search_space[:, 1])
+
+    fitness = np.array([fitness_function(w) for w in wolves])
+    best_index = np.argmin(fitness)
+    return wolves[best_index]
+
+
+print("GREY WOLF OPTIMIZATION (GWO)")
+
+dimensions = int(input("Enter number of dimensions: "))
+
+if dimensions < 1:
+    raise ValueError("Dimensions must be at least 1.")
+
+search_space = []
+
+for i in range(dimensions):
+    print(f"\nDimension {i + 1}:")
+    lower = float(input("Enter lower bound: "))
+    upper = float(input("Enter upper bound: "))
+
+    if lower >= upper:
+        raise ValueError("Upper bound must be greater than lower bound.")
+
+    search_space.append([lower, upper])
+
+search_space = np.array(search_space)
+
+num_wolves = int(input("\nEnter number of wolves (minimum 3): "))
+max_iterations = int(input("Enter maximum iterations: "))
+
+if num_wolves < 3:
+    raise ValueError("Number of wolves must be at least 3.")
+
+if max_iterations < 1:
+    raise ValueError("Iterations must be at least 1.")
+
+optimal_solution = gwo_algorithm(search_space, num_wolves, max_iterations)
+
+print("\nOptimal Solution:", optimal_solution)
+print("Minimum Fitness:", fitness_function(optimal_solution))
