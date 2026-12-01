@@ -1,100 +1,171 @@
+
 import numpy as np
-import random
 
-# Target function: y = x*x + x + 1
+def fitness(x):
+    return x * x - (x + x)
 
-def target(x):
-    return x**2 + x + 1
+GRAMMAR = {'FUNC': ['+', '-', '*', '/'], 'TERM': ['x']}
+TABLE = [[i, i * i] for i in range(11)]
 
-# Available functions and terminals
-functions = ['+', '-', '*']
-terminals = ['x', '1', '2']
+class GEP:
+    def __init__(self, grammar, bounds, len_head, iterations, pop_size, prob_crossover, num_trials, from_table=False, table=None):
+        if len_head < 1 or iterations < 1 or pop_size < 2 or num_trials < 1:
+            raise ValueError("Invalid parameter value.")
+        if not 0 <= prob_crossover <= 1 or bounds[0] >= bounds[1]:
+            raise ValueError("Invalid probability or bounds.")
 
-def generate_gene(length=7):
-    return [random.choice(functions + terminals)
-            for _ in range(length)]
+        self.grammar = grammar
+        self.bounds = bounds
+        self.len_head = len_head
+        self.len_tail = len_head * (len(grammar['FUNC']) + 1)
+        self.iterations = iterations
+        self.pop_size = pop_size
+        self.prob_crossover = prob_crossover
+        self.num_trials = num_trials
+        self.from_table = from_table
+        self.table = table if table is not None else []
+        self.population = [Individual(self, self.random_genome()) for _ in range(pop_size)]
+        self.best = min(self.population, key=lambda x: x.fitness)
 
-def evaluate_gene(gene, x):
+    def random_genome(self):
+        genome = []
+        for _ in range(self.len_head):
+            choices = self.grammar['FUNC'] if np.random.random() < 0.5 else self.grammar['TERM']
+            genome.append(choices[np.random.randint(len(choices))])
+        for _ in range(self.len_tail):
+            choices = self.grammar['TERM']
+            genome.append(choices[np.random.randint(len(choices))])
+        return ''.join(genome)
 
-    stack = []
+    def binary_tournament(self):
+        a, b = np.random.choice(self.population, 2, replace=False)
+        return a if a.fitness <= b.fitness else b
 
-    for symbol in reversed(gene):
+    def point_mutation(self, genome):
+        rate = 1 / len(genome)
+        child = list(genome)
+        for i in range(len(child)):
+            if np.random.random() < rate:
+                if i < self.len_head:
+                    choices = self.grammar['FUNC'] if np.random.random() < 0.5 else self.grammar['TERM']
+                else:
+                    choices = self.grammar['TERM']
+                child[i] = choices[np.random.randint(len(choices))]
+        return ''.join(child)
 
-        if symbol == 'x':
-            stack.append(x)
+    def crossover(self, p1, p2):
+        if np.random.random() >= self.prob_crossover:
+            return p1
+        point = np.random.randint(1, len(p1))
+        return p1[:point] + p2[point:]
 
-        elif symbol in ['1', '2']:
-            stack.append(float(symbol))
+    def reproduce(self, selected):
+        children = []
+        for i in range(0, len(selected), 2):
+            p1, p2 = selected[i], selected[(i + 1) % len(selected)]
+            genome = self.crossover(p1.genome, p2.genome)
+            children.append(Individual(self, self.point_mutation(genome)))
+        return children
 
-        elif symbol in functions:
+    @staticmethod
+    def mapping(genome, grammar):
+        pos = 1
+        root = {'node': genome[0]}
+        queue = [root]
+        while queue and pos < len(genome):
+            current = queue.pop(0)
+            if current['node'] in grammar['FUNC']:
+                if pos + 1 >= len(genome):
+                    break
+                current['left'] = {'node': genome[pos]}
+                current['right'] = {'node': genome[pos + 1]}
+                pos += 2
+                queue.extend([current['left'], current['right']])
+        return root
 
-            if len(stack) < 2:
-                continue
+    @staticmethod
+    def tree_to_string(exp):
+        if 'left' not in exp or 'right' not in exp:
+            return exp['node']
+        left = GEP.tree_to_string(exp['left'])
+        right = GEP.tree_to_string(exp['right'])
+        op = exp['node']
+        if op == '/':
+            return f'({left} / ({right} + 1e-10))'
+        if op in ['+', '-', '*']:
+            return f'({left} {op} {right})'
+        raise ValueError(f"Unknown operator: {op}")
 
-            a = stack.pop()
-            b = stack.pop()
+    def cost(self, program):
+        if self.from_table:
+            samples = self.table
+            if not samples:
+                return float('inf')
+        else:
+            samples = []
+            for _ in range(self.num_trials):
+                x = np.random.uniform(*self.bounds)
+                samples.append((x, fitness(x)))
 
-            if symbol == '+':
-                stack.append(a + b)
+        errors = 0
+        for x, y in samples:
+            try:
+                expression = program.replace('x', f'({x})')
+                score = eval(expression, {"__builtins__": {}}, {})
+                if not np.isfinite(score):
+                    return float('inf')
+                errors += abs(score - y)
+            except (ArithmeticError, ValueError, OverflowError):
+                return float('inf')
+        return errors / len(samples)
 
-            elif symbol == '-':
-                stack.append(a - b)
+    def run(self):
+        for generation in range(1, self.iterations + 1):
+            selected = [self.binary_tournament() for _ in range(self.pop_size)]
+            children = self.reproduce(selected)
+            self.population = sorted(self.population + children, key=lambda x: x.fitness)[:self.pop_size]
+            self.best = self.population[0]
 
-            elif symbol == '*':
-                stack.append(a * b)
+            if generation % 50 == 0 or self.best.fitness == 0:
+                print(f"Generation {generation}/{self.iterations} | Best program: {self.best.program} | Error: {self.best.fitness:.8f}")
+            if self.best.fitness < 1e-12:
+                break
 
-    return stack[-1] if stack else 0
+        print("\nOptimization complete.")
+        print("Best expression:", self.best.program)
+        print("Best error:", self.best.fitness)
+        return self.best
 
+class Individual:
+    def __init__(self, gep, genome):
+        self.gep = gep
+        self.genome = genome
+        self.expression = GEP.mapping(genome, gep.grammar)
+        self.program = GEP.tree_to_string(self.expression)
+        self.fitness = gep.cost(self.program)
 
-def fitness(gene):
+    def __str__(self):
+        return f"{self.program} - Error: {self.fitness:.8f}"
 
-    error = 0
+def main():
+    print("=== Gene Expression Programming ===")
+    try:
+        len_head = int(input("Enter head length: "))
+        iterations = int(input("Enter number of iterations: "))
+        pop_size = int(input("Enter population size: "))
+        prob_cross = float(input("Enter crossover probability (0 to 1): "))
+        num_trials = int(input("Enter number of trials: "))
+        bounds_min = float(input("Enter minimum bound: "))
+        bounds_max = float(input("Enter maximum bound: "))
+        from_table = input("Use table data? (yes/no): ").strip().lower() == "yes"
 
-    for x in np.linspace(-5, 5, 20):
+        if from_table:
+            print("Using the predefined TABLE data.")
 
-        predicted = evaluate_gene(gene, x)
-        actual = target(x)
+        gep = GEP(GRAMMAR, [bounds_min, bounds_max], len_head, iterations, pop_size, prob_cross, num_trials, from_table, TABLE)
+        gep.run()
+    except ValueError as error:
+        print("Input error:", error)
 
-        error += (predicted - actual) ** 2
-
-    return error
-
-
-def GE(pop_size=30, generations=50):
-
-    population = [
-        generate_gene() for _ in range(pop_size)
-    ]
-
-    for _ in range(generations):
-
-        population.sort(key=fitness)
-
-        new_population = population[:2]
-
-        while len(new_population) < pop_size:
-
-            parent = random.choice(population[:15])
-
-            child = parent.copy()
-
-            # Mutation
-            index = random.randint(0, len(child) - 1)
-
-            child[index] = random.choice(
-                functions + terminals
-            )
-
-            new_population.append(child)
-
-        population = new_population
-
-    best = min(population, key=fitness)
-
-    return best, fitness(best)
-
-
-best, score = GE()
-
-print("Best Gene:", best)
-print("Best Fitness:", score)
+if __name__ == "__main__":
+    main()
